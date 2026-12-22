@@ -59,6 +59,14 @@ public class Expense
     @Column(length = 255)
     private String description;
 
+    /**
+     * Where the expense came from when it was not typed by hand (US37), e.g. {@code MTN_MOMO_SMS}
+     * for one confirmed from a pasted MTN MoMo message; null for a manual entry. Set once, when the
+     * capture is confirmed, and kept through later edits.
+     */
+    @Column(length = 40)
+    private String origin;
+
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

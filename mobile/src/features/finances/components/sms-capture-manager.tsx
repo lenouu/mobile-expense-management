@@ -5,11 +5,9 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button, Chip } from '@/components/ui/primitives';
 import type { ToastKind } from '@/components/ui/top-toast';
-import { BottomTabInset, Spacing } from '@/constants/theme';
+import { BottomTabInset, Spacing, Status } from '@/constants/theme';
 import { ApiRequestError } from '@/features/auth/lib/api-client';
 import {
-  CurrencyPicker,
-  DeleteButton,
   Field,
   financeStyles as styles,
   formatDate,
@@ -20,6 +18,7 @@ import {
   toMoney,
   validateAmountAndDate,
 } from '@/features/finances/components/finance-ui';
+import { type BudgetSummary, fetchBudgets } from '@/features/finances/lib/budget-api';
 import {
   captureSms,
   type CapturedTransaction,
@@ -28,10 +27,12 @@ import {
   fetchCaptures,
   type MobileMoneyProvider,
   PROVIDER_LABELS,
+  restoreCapture,
 } from '@/features/finances/lib/captures-api';
 import { fetchMyCategories, type MyCategory, type SaveExpense } from '@/features/finances/lib/finances-api';
 import { useTheme } from '@/hooks/use-theme';
 import type { Session } from '@/types/api';
+import { DEFAULT_CURRENCY } from '@/types/api';
 import { describeError } from '@/utils/errors';
 
 const TYPE_LABELS: Record<CapturedTransaction['type'], string> = {
@@ -48,23 +49,30 @@ const PROVIDER_CHOICES: { key: MobileMoneyProvider | null; label: string }[] = [
   { key: 'ORANGE_MONEY', label: PROVIDER_LABELS.ORANGE_MONEY },
 ];
 
+/** How many reviewed transactions the history shows. */
+const HISTORY_SIZE = 10;
+
 /**
- * S6-TECH-2: paste an MTN MoMo or Orange Money SMS, review what was read, and confirm it as an
- * expense or dismiss it.
+ * S6-TECH-2 and US37: paste an MTN MoMo or Orange Money SMS, review what was read, and confirm it as
+ * an expense or dismiss it.
  *
  * Nothing becomes an expense until the user confirms: a pasted SMS only creates a pending capture,
- * and the review form is where the amount, date, category and description are settled. Fields the
- * SMS did not contain arrive blank and stay blank until the user fills them.
+ * and the review form is where the amount, date, category, budget and description are settled.
+ * Fields the SMS did not contain arrive blank and stay blank until the user fills them. Reviewed
+ * transactions stay listed below, and a dismissal made by mistake can be undone.
  */
 export function SmsCaptureManager({
   session,
   onSignOut,
   onToast,
+  onPendingChange,
   header,
 }: {
   session: Session;
   onSignOut: (message?: string) => void;
   onToast: (kind: ToastKind, message: string) => void;
+  /** Told how many transactions wait for review, so the tab label can show it. */
+  onPendingChange?: (count: number) => void;
   header?: ReactNode;
 }) {
   const theme = useTheme();
@@ -74,12 +82,15 @@ export function SmsCaptureManager({
   const [readError, setReadError] = useState<string | null>(null);
 
   const [pending, setPending] = useState<CapturedTransaction[]>([]);
+  const [reviewed, setReviewed] = useState<CapturedTransaction[]>([]);
   const [categories, setCategories] = useState<MyCategory[]>([]);
+  const [budgets, setBudgets] = useState<BudgetSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   /** The capture whose review form is open. */
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   const handleError = useCallback(
     (e: unknown, show: (text: string) => void = setMessage) => {
@@ -96,22 +107,39 @@ export function SmsCaptureManager({
     setLoading(true);
     setMessage(null);
     try {
-      const [captures, myCategories] = await Promise.all([
+      const [waiting, confirmed, dismissed, myCategories] = await Promise.all([
         fetchCaptures(session, { status: 'PENDING', size: 50 }),
+        fetchCaptures(session, { status: 'CONFIRMED', size: HISTORY_SIZE }),
+        fetchCaptures(session, { status: 'DISMISSED', size: HISTORY_SIZE }),
         fetchMyCategories(session, { size: 200 }),
       ]);
-      setPending(captures.data);
+      setPending(waiting.data);
+      setReviewed(newestReviewedFirst([...confirmed.data, ...dismissed.data]));
       setCategories(myCategories.data);
     } catch (e) {
       handleError(e);
     } finally {
       setLoading(false);
     }
+    // A budget list that will not load must not stop a transaction being confirmed.
+    fetchBudgets(session)
+      .then((list) => setBudgets(list.filter((entry) => entry.status !== 'CLOSED')))
+      .catch(() => setBudgets([]));
   }, [session, handleError]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!loading) onPendingChange?.(pending.length);
+  }, [pending.length, loading, onPendingChange]);
+
+  const markReviewed = (capture: CapturedTransaction) => {
+    setPending((current) => current.filter((c) => c.id !== capture.id));
+    setReviewed((current) => newestReviewedFirst([capture, ...current.filter((c) => c.id !== capture.id)]));
+    if (reviewingId === capture.id) setReviewingId(null);
+  };
 
   const read = async () => {
     if (!text.trim()) {
@@ -134,8 +162,7 @@ export function SmsCaptureManager({
   };
 
   const onConfirmed = (capture: CapturedTransaction) => {
-    setPending((current) => current.filter((c) => c.id !== capture.id));
-    setReviewingId(null);
+    markReviewed(capture);
     onToast('created', 'Expense added from the SMS.');
   };
 
@@ -143,14 +170,27 @@ export function SmsCaptureManager({
     setDismissingId(capture.id);
     setMessage(null);
     try {
-      await dismissCapture(session, capture.id);
-      setPending((current) => current.filter((c) => c.id !== capture.id));
-      if (reviewingId === capture.id) setReviewingId(null);
+      markReviewed(await dismissCapture(session, capture.id));
       onToast('deleted', 'Transaction dismissed. No expense was added.');
     } catch (e) {
       handleError(e);
     } finally {
       setDismissingId(null);
+    }
+  };
+
+  const restore = async (capture: CapturedTransaction) => {
+    setRestoringId(capture.id);
+    setMessage(null);
+    try {
+      const back = await restoreCapture(session, capture.id);
+      setReviewed((current) => current.filter((c) => c.id !== back.id));
+      setPending((current) => [back, ...current]);
+      onToast('edited', 'Back in the list waiting for review.');
+    } catch (e) {
+      handleError(e);
+    } finally {
+      setRestoringId(null);
     }
   };
 
@@ -225,6 +265,7 @@ export function SmsCaptureManager({
               session={session}
               capture={capture}
               categories={categories}
+              budgets={budgets}
               onConfirmed={onConfirmed}
               onDismiss={() => dismiss(capture)}
               dismissing={dismissingId === capture.id}
@@ -241,9 +282,52 @@ export function SmsCaptureManager({
             </ThemedView>
           ),
         )}
+
+        {reviewed.length > 0 && (
+          <>
+            <ThemedText type="smallBold" style={local.historyTitle}>
+              Reviewed recently
+            </ThemedText>
+            {reviewed.map((capture) => (
+              <ThemedView key={capture.id} type="backgroundElement" style={styles.card}>
+                <CaptureSummary capture={capture} />
+                <View style={styles.headerRow}>
+                  <ThemedText
+                    type="smallBold"
+                    style={capture.status === 'CONFIRMED' ? styles.noticeText : local.dismissedText}>
+                    {capture.status === 'CONFIRMED' ? 'Added as an expense' : 'Dismissed, no expense added'}
+                  </ThemedText>
+                  {capture.reviewedAt ? (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {new Date(capture.reviewedAt).toLocaleDateString()}
+                    </ThemedText>
+                  ) : null}
+                </View>
+                {capture.status === 'DISMISSED' ? (
+                  <View style={styles.row}>
+                    <Button
+                      label={restoringId === capture.id ? 'Bringing back…' : 'Bring back to review'}
+                      onPress={() => restore(capture)}
+                      disabled={restoringId === capture.id}
+                      secondary
+                      onCard
+                    />
+                  </View>
+                ) : null}
+              </ThemedView>
+            ))}
+          </>
+        )}
       </View>
     </ScrollView>
   );
+}
+
+/** Confirmed and dismissed together, the latest decision first. */
+function newestReviewedFirst(list: CapturedTransaction[]): CapturedTransaction[] {
+  return [...list]
+    .sort((a, b) => (b.reviewedAt ?? '').localeCompare(a.reviewedAt ?? ''))
+    .slice(0, HISTORY_SIZE);
 }
 
 /** What was read from the SMS, as read: missing fields are said to be missing. */
@@ -288,12 +372,14 @@ function DismissButton({ onConfirm, busy }: { onConfirm: () => void; busy: boole
 
 /**
  * The review step (US37): the values read from the SMS, editable, plus the category the user must
- * choose. Confirming creates the expense; nothing is saved before that.
+ * choose and, if they want, the budget it counts against. Confirming creates the expense; nothing
+ * is saved before that.
  */
 function ReviewForm({
   session,
   capture,
   categories,
+  budgets,
   onConfirmed,
   onDismiss,
   dismissing,
@@ -303,22 +389,32 @@ function ReviewForm({
   session: Session;
   capture: CapturedTransaction;
   categories: MyCategory[];
+  budgets: BudgetSummary[];
   onConfirmed: (capture: CapturedTransaction) => void;
   onDismiss: () => void;
   dismissing: boolean;
   onCancel: () => void;
   onError: (e: unknown, show: (text: string) => void) => void;
 }) {
+  // One currency per account (chosen in Settings): the expense is recorded in it, never in another.
+  const accountCurrency = session.baseCurrency || DEFAULT_CURRENCY;
+  const smsCurrency = capture.total.currency;
+
   // The total is what left the wallet, so it is what the expense starts from.
   const [amount, setAmount] = useState(String(capture.total.amount));
-  const [currency, setCurrency] = useState(capture.total.currency);
   // Blank when the SMS had no date: the user fills it rather than us assuming today.
   const [date, setDate] = useState(capture.transactionDate ?? '');
   const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [budgetId, setBudgetId] = useState<string | null>(null);
   const [description, setDescription] = useState(capture.suggestedDescription);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // Only budgets whose window holds the date can take the expense.
+  const day = date.trim();
+  const openBudgets = budgets.filter((entry) => day >= entry.startDate && day <= entry.endDate);
+  const chosenBudget = openBudgets.find((entry) => entry.id === budgetId) ?? null;
 
   const confirm = async () => {
     const errors = validateAmountAndDate(amount, date);
@@ -327,10 +423,12 @@ function ReviewForm({
     if (Object.keys(errors).length > 0 || categoryId === null) return;
 
     const body: SaveExpense = {
-      amount: toMoney(amount, currency)!,
-      date: date.trim(),
+      amount: toMoney(amount, accountCurrency)!,
+      date: day,
       categoryId,
       description: description.trim() || undefined,
+      // A budget chosen for another date is dropped rather than sent and refused.
+      budgetId: chosenBudget?.id,
     };
 
     setSaving(true);
@@ -352,17 +450,19 @@ function ReviewForm({
       <ThemedText type="smallBold">Review before adding</ThemedText>
       <CaptureSummary capture={capture} />
 
-      <Field label="Amount" error={moneyFieldError(fieldErrors)}>
+      <Field label={`Amount (${accountCurrency})`} error={moneyFieldError(fieldErrors)}>
         <TextField keyboardType="decimal-pad" value={amount} onChangeText={setAmount} />
         {capture.fee && capture.fee.amount > 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
             Includes the {formatMoney(capture.fee)} fee. Use {formatMoney(capture.amount)} to leave it out.
           </ThemedText>
         ) : null}
-      </Field>
-
-      <Field label="Currency">
-        <CurrencyPicker value={currency} onChange={setCurrency} />
+        {smsCurrency !== accountCurrency ? (
+          <ThemedText type="small" style={local.warningText}>
+            This SMS is in {smsCurrency}, but your account records amounts in {accountCurrency}. Enter the
+            amount in {accountCurrency} before confirming.
+          </ThemedText>
+        ) : null}
       </Field>
 
       <Field label="Date (YYYY-MM-DD)" error={fieldErrors.date}>
@@ -383,6 +483,27 @@ function ReviewForm({
             <Chip key={c.id} label={c.name} selected={categoryId === c.id} onPress={() => setCategoryId(c.id)} onCard />
           ))}
         </View>
+      </Field>
+
+      <Field label="Budget (optional)" error={fieldErrors.budgetId}>
+        {openBudgets.length > 0 ? (
+          <View style={styles.row}>
+            <Chip label="Not under a budget" selected={chosenBudget === null} onPress={() => setBudgetId(null)} onCard />
+            {openBudgets.map((entry) => (
+              <Chip
+                key={entry.id}
+                label={entry.name ?? `${formatDate(entry.startDate)} – ${formatDate(entry.endDate)}`}
+                selected={chosenBudget?.id === entry.id}
+                onPress={() => setBudgetId(entry.id)}
+                onCard
+              />
+            ))}
+          </View>
+        ) : (
+          <ThemedText type="small" themeColor="textSecondary">
+            {day ? 'No budget covers this date. Recording it normally is fine.' : 'Set the date to see the budgets that cover it.'}
+          </ThemedText>
+        )}
       </Field>
 
       <Field label="Description (optional)" error={fieldErrors.description}>
@@ -409,5 +530,14 @@ const local = StyleSheet.create({
   },
   summary: {
     gap: Spacing.one,
+  },
+  historyTitle: {
+    marginTop: Spacing.two,
+  },
+  dismissedText: {
+    color: Status.warning,
+  },
+  warningText: {
+    color: Status.warning,
   },
 });

@@ -31,6 +31,12 @@ public class ExpenseResponses
         /** The budget this expense is counted against, or null. */
         private final BudgetRef budget;
 
+        /**
+         * Where it came from when it was not typed by hand: {@code MTN_MOMO_SMS} or
+         * {@code ORANGE_MONEY_SMS} (US37). Null for a manual entry.
+         */
+        private final String origin;
+
         private final LocalDateTime createdAt;
         private final LocalDateTime updatedAt;
     }

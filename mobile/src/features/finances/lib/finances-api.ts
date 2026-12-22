@@ -22,9 +22,18 @@ export type Expense = {
   category: { id: string; name: string; icon: string | null; color: string | null };
   /** The budget it is counted against, or null for a normal expense. */
   budget: { id: string; name: string | null; startDate: string; endDate: string } | null;
+  /** Where it came from when not typed by hand (US37); null for a manual entry. */
+  origin?: 'MTN_MOMO_SMS' | 'ORANGE_MONEY_SMS' | null;
   createdAt: string;
   updatedAt: string;
 };
+
+/** "From MTN MoMo SMS", or null for an expense typed by hand. */
+export function originLabel(origin: Expense['origin']): string | null {
+  if (origin === 'MTN_MOMO_SMS') return 'From MTN MoMo SMS';
+  if (origin === 'ORANGE_MONEY_SMS') return 'From Orange Money SMS';
+  return null;
+}
 
 /** `GET /expenses/overview` - one window against the window of the same length before it. */
 export type OverviewSlice = {

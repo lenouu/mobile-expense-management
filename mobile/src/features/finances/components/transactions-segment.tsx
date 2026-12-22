@@ -35,6 +35,7 @@ import {
   fetchMyCategories,
   type FinancialPeriod,
   type MyCategory,
+  originLabel,
 } from '@/features/finances/lib/finances-api';
 import { useTheme } from '@/hooks/use-theme';
 import type { Session } from '@/types/api';
@@ -607,6 +608,8 @@ export function TransactionsSegment({
                     </ThemedText>
                     <ThemedText type="caption" themeColor="textMuted">
                       {expense.category.name}
+                      {/* US37: an expense confirmed from an SMS says so. */}
+                      {originLabel(expense.origin) ? ` · ${originLabel(expense.origin)}` : ''}
                     </ThemedText>
                   </View>
 

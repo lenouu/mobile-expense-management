@@ -47,4 +47,12 @@ public interface CaptureService
      *         was already confirmed or dismissed
      */
     CaptureResponses.Details dismiss(UUID userId, UUID id);
+
+    /**
+     * Brings a dismissed capture back to review (US37), for a dismissal made by mistake.
+     *
+     * @throws com.expensemanagement.backend.Exceptions.OperationNotAllowedException if it is still
+     *         pending, or was confirmed: its expense exists, and restoring it would allow a second one
+     */
+    CaptureResponses.Details restore(UUID userId, UUID id);
 }

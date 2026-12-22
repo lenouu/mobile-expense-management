@@ -30,6 +30,7 @@ public final class ExpenseMappers
                         .color(category.getColor())
                         .build())
                 .budget(toBudgetRef(expense.getBudget()))
+                .origin(expense.getOrigin())
                 .createdAt(expense.getCreatedAt())
                 .updatedAt(expense.getUpdatedAt())
                 .build();

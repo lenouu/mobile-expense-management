@@ -72,3 +72,21 @@ export function confirmCapture(session: Session, id: string, expense: SaveExpens
 export function dismissCapture(session: Session, id: string) {
   return authRequest<CapturedTransaction>(`/captures/${id}/dismiss`, session, { method: 'POST' });
 }
+
+/**
+ * Brings a dismissed capture back to review (US37).
+ *
+ * @throws ApiRequestError 422 when it is still pending, or was confirmed: its expense exists
+ */
+export function restoreCapture(session: Session, id: string) {
+  return authRequest<CapturedTransaction>(`/captures/${id}/restore`, session, { method: 'POST' });
+}
+
+/** How many transactions wait for review, for a badge; a failure counts as none. */
+export async function fetchPendingCount(session: Session): Promise<number> {
+  try {
+    return (await fetchCaptures(session, { status: 'PENDING', size: 1 })).totalElements;
+  } catch {
+    return 0;
+  }
+}

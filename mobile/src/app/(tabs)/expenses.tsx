@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
 import { AppHeader } from '@/components/ui/app-header';
@@ -7,6 +7,7 @@ import { FadeIn } from '@/components/ui/fade-in';
 import { SegmentedNav, type SegmentItem } from '@/components/ui/segmented-nav';
 import { TopToast, type ToastKind, type ToastMessage } from '@/components/ui/top-toast';
 import { CategoriesManager } from '@/features/finances/components/categories-manager';
+import { fetchPendingCount } from '@/features/finances/lib/captures-api';
 import { OverviewSegment } from '@/features/finances/components/overview-segment';
 import { SmsCaptureManager } from '@/features/finances/components/sms-capture-manager';
 import { TransactionsSegment } from '@/features/finances/components/transactions-segment';
@@ -42,6 +43,28 @@ export default function ExpensesRoute() {
     if (!session) router.replace('/auth/sign-in');
   }, [session]);
 
+  // US37: how many SMS transactions wait for review, shown on the SMS tab so they are not forgotten.
+  // Fetched when the tab opens and on every switch; the SMS section keeps it exact while it is open.
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => {
+    if (!session) return;
+    let cancelled = false;
+    fetchPendingCount(session).then((count) => {
+      if (!cancelled) setPendingCount(count);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session, segment]);
+
+  const segments = useMemo(
+    () =>
+      SEGMENTS.map((item) =>
+        item.key === 'sms' && pendingCount > 0 ? { ...item, label: `SMS (${pendingCount})` } : item,
+      ),
+    [pendingCount],
+  );
+
   if (!session) return null;
 
   const showToast = (kind: ToastKind, message: string) =>
@@ -56,7 +79,7 @@ export default function ExpensesRoute() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <AppHeader title="Expenses & Income" />
-      <SegmentedNav items={SEGMENTS} value={segment} onChange={setSegment} />
+      <SegmentedNav items={segments} value={segment} onChange={setSegment} />
 
       {/* Keyed on the segment so the content fades in on every switch, and sized to fill the
           space left under the fixed header and tabs. */}
@@ -75,7 +98,12 @@ export default function ExpensesRoute() {
             onSignOut={handleSessionEnd}
           />
         ) : segment === 'sms' ? (
-          <SmsCaptureManager session={session} onToast={showToast} onSignOut={handleSessionEnd} />
+          <SmsCaptureManager
+            session={session}
+            onToast={showToast}
+            onSignOut={handleSessionEnd}
+            onPendingChange={setPendingCount}
+          />
         ) : (
           <OverviewSegment session={session} onSignOut={handleSessionEnd} />
         )}
