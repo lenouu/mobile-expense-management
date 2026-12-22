@@ -348,6 +348,8 @@ function Analytics({
           </View>
         </FadeIn>
 
+        <Button label="Generate report" secondary onPress={() => router.push('/report')} />
+
         <FadeIn delay={60}>
           <WindowControl
             period={period}
