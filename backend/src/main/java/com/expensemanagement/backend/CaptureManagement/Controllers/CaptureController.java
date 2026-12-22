@@ -124,6 +124,18 @@ public class CaptureController
         return captureService.dismiss(currentUserId(jwt), id);
     }
 
+    @PostMapping("/{id}/restore")
+    @Operation(summary = "Bring a dismissed transaction back to review (US37)",
+            description = "For a dismissal made by mistake: the capture becomes PENDING again. A "
+                    + "confirmed capture cannot be restored, because its expense already exists.")
+    @ApiResponse(responseCode = "200", description = "Back to review")
+    @ApiResponse(responseCode = "404", description = "No such capture among yours", content = @Content)
+    @ApiResponse(responseCode = "422", description = "Still pending, or already confirmed", content = @Content)
+    public CaptureResponses.Details restore(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id)
+    {
+        return captureService.restore(currentUserId(jwt), id);
+    }
+
     /** {@code sub} holds the user id as a string (see {@code JwtService}). */
     private UUID currentUserId(Jwt jwt)
     {

@@ -14,6 +14,8 @@ import com.expensemanagement.backend.Exceptions.OperationNotAllowedException;
 import com.expensemanagement.backend.Exceptions.ResourceNotFoundException;
 import com.expensemanagement.backend.ExpenseManagement.Dtos.DtoRequests.ExpenseRequests;
 import com.expensemanagement.backend.ExpenseManagement.Dtos.DtoResponses.ExpenseResponses;
+import com.expensemanagement.backend.ExpenseManagement.Entities.Expense;
+import com.expensemanagement.backend.ExpenseManagement.Repositories.ExpenseRepository;
 import com.expensemanagement.backend.ExpenseManagement.Services.ServiceInterface.ExpenseService;
 import com.expensemanagement.backend.UserManagement.Repositories.UserRepository;
 import lombok.extern.slf4j.Slf4j;
@@ -41,14 +43,17 @@ public class CaptureServiceImpl implements CaptureService
     private final CapturedTransactionRepository captureRepository;
     private final UserRepository userRepository;
     private final ExpenseService expenseService;
+    private final ExpenseRepository expenseRepository;
     private final MobileMoneySmsParser parser;
 
     public CaptureServiceImpl(CapturedTransactionRepository captureRepository, UserRepository userRepository,
-                              ExpenseService expenseService, MobileMoneySmsParser parser)
+                              ExpenseService expenseService, ExpenseRepository expenseRepository,
+                              MobileMoneySmsParser parser)
     {
         this.captureRepository = captureRepository;
         this.userRepository = userRepository;
         this.expenseService = expenseService;
+        this.expenseRepository = expenseRepository;
         this.parser = parser;
     }
 
@@ -115,6 +120,12 @@ public class CaptureServiceImpl implements CaptureService
         // One transaction: if marking the capture fails, the expense is rolled back with it.
         ExpenseResponses.Details created = expenseService.create(userId, expense);
 
+        // The expense remembers it came from this SMS, so the app can show it (US37).
+        Expense saved = expenseRepository.findByIdAndUserId(created.getId(), userId)
+                .orElseThrow(() -> new IllegalStateException("The expense just created is missing"));
+        saved.setOrigin(originOf(capture));
+        expenseRepository.save(saved);
+
         capture.setStatus(CaptureStatus.CONFIRMED);
         capture.setExpenseId(created.getId());
         capture.setReviewedAt(now());
@@ -133,6 +144,35 @@ public class CaptureServiceImpl implements CaptureService
 
         log.info("User id={} dismissed capture id={}", userId, id);
         return CaptureMappers.toDetails(captureRepository.saveAndFlush(capture));
+    }
+
+    @Override
+    @Transactional
+    public CaptureResponses.Details restore(UUID userId, UUID id)
+    {
+        CapturedTransaction capture = getOrThrow(userId, id);
+        if (capture.getStatus() == CaptureStatus.PENDING)
+        {
+            throw new OperationNotAllowedException("This transaction is already waiting for review.");
+        }
+        if (capture.getStatus() == CaptureStatus.CONFIRMED)
+        {
+            // Bringing it back would let the same SMS become a second expense.
+            throw new OperationNotAllowedException(
+                    "This transaction was confirmed as an expense. Delete that expense instead.");
+        }
+
+        capture.setStatus(CaptureStatus.PENDING);
+        capture.setReviewedAt(null);
+
+        log.info("User id={} restored capture id={} to review", userId, id);
+        return CaptureMappers.toDetails(captureRepository.saveAndFlush(capture));
+    }
+
+    /** {@code MTN_MOMO_SMS} or {@code ORANGE_MONEY_SMS}: the source of the expense, as the app shows it. */
+    private static String originOf(CapturedTransaction capture)
+    {
+        return capture.getProvider().name() + "_SMS";
     }
 
     private CapturedTransaction getOrThrow(UUID userId, UUID id)
