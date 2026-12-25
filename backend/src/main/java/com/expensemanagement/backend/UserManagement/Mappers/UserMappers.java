@@ -32,6 +32,7 @@ public final class UserMappers
                 .profilePictureReference(user.getProfilePictureReference())
                 .status(user.getStatus())
                 .type(user.getType())
+                .createdAt(user.getCreatedAt())
                 .build();
     }
 

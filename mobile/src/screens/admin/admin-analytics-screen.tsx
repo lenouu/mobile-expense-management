@@ -59,14 +59,14 @@ export function AdminAnalyticsScreen({
   const totals = useMemo(() => {
     const starts = rangeBuckets(range);
     const labels = rangeLabels(starts, range);
-    const perBucket = countIntoBuckets(users, (user) => user.createdAt ?? '', range);
+    const perBucket = countIntoBuckets(users, (user) => user.createdAt, range);
     const admins = users.filter((user) => user.type === 'ADMIN').length;
     const registrations = perBucket.reduce((sum, value) => sum + value, 0);
     // "Verified" here means an account the backend reports as ACTIVE, which is the closest real
     // signal to the mock-up's verified series.
     const verifiedPerBucket = countIntoBuckets(
       users.filter((user) => user.status === 'ACTIVE'),
-      (user) => user.createdAt ?? '',
+      (user) => user.createdAt,
       range,
     );
 

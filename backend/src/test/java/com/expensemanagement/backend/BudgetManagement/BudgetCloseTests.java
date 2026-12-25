@@ -172,7 +172,7 @@ class BudgetCloseTests
 		budget.setId(UUID.randomUUID());
 		budget.setUser(user);
 		budget.setStartDate(LocalDate.now());
-		budget.setEndDate(LocalDate.now().plusDays(6));
+		budget.setEndDate(LocalDate.now().plusDays(29));
 		budget.setOverallAmount(BigDecimal.valueOf(30_000));
 		budget.setStatus(BudgetStatus.ACTIVE);
 		budget.setEditsUsed(0);

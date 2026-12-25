@@ -39,6 +39,8 @@ public interface IncomeRepository extends JpaRepository<Income, UUID>
             order by i.date""")
     List<Object[]> sumByDate(UUID userId, LocalDate from, LocalDate to);
     /** How many payments point at a source - the number the delete rule quotes. */
+    boolean existsByUserId(UUID userId);
+
     long countBySourceIdAndUserId(UUID sourceId, UUID userId);
 
     /** The most recent payments from a source, so a refused delete can name them. */

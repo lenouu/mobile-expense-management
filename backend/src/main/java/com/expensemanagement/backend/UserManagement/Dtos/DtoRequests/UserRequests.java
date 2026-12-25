@@ -30,6 +30,7 @@ public class UserRequests {
 
         @NotBlank(message = "Password is required")
         @Size(min = 8, message = "Password must be at least 8 characters")
+        @HashablePassword
         private String password;
 
         // Optional on purpose: the account is created with only credentials, and the profile
@@ -97,6 +98,7 @@ public class UserRequests {
 
         @NotBlank(message = "New password is required")
         @Size(min = 8, message = "Password must be at least 8 characters")
+        @HashablePassword
         private String newPassword;
 
         @NotBlank(message = "Password confirmation is required")

@@ -15,7 +15,7 @@ import {
   StatBlock,
 } from '@/features/admin/components/console-ui';
 import { useAdminConsole } from '@/features/admin/hooks/use-admin-console';
-import type { AdminSession, UserSummary } from '@/features/admin/lib/admin-api';
+import type { AdminSession } from '@/features/admin/lib/admin-api';
 import { ADMIN_RANGES, type AdminRange, type AdminRangeKey } from '@/features/admin/lib/admin-range';
 import {
   countIntoBuckets,
@@ -53,7 +53,7 @@ export function AdminHomeScreen({ session, range, onRangeChange }: {
   const chart = useMemo(() => {
     const starts = rangeBuckets(range);
     const labels = rangeLabels(starts, range);
-    const registrations = countIntoBuckets(users, (user) => createdAtOf(user), range);
+    const registrations = countIntoBuckets(users, (user) => user.createdAt, range);
     const errorCounts = countIntoBuckets(errors, (entry) => entry.occurredAt, range);
     const bars =
       series === 'registrations'
@@ -307,17 +307,6 @@ function ServiceRow({
       <Pill label={statusLabel} tint={status === 'UP' ? 'success' : 'danger'} />
     </View>
   );
-}
-
-/**
- * Reads `createdAt` off a user summary.
- *
- * `UserSummary.createdAt` is optional because the backend's DTO does not declare it, so this
- * returns an empty string when it is missing - `countIntoBuckets` skips unparseable dates, which
- * means a payload without the field draws an empty chart rather than a wrong one.
- */
-function createdAtOf(user: UserSummary): string {
-  return user.createdAt ?? '';
 }
 
 const styles = StyleSheet.create({

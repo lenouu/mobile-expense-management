@@ -95,6 +95,12 @@ public class IncomeServiceImpl implements IncomeService
     }
 
     @Override
+    public boolean hasAny(UUID userId)
+    {
+        return incomeRepository.existsByUserId(userId);
+    }
+
+    @Override
     @Transactional
     public void delete(UUID userId, UUID id)
     {

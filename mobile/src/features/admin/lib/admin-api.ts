@@ -52,10 +52,7 @@ export type ErrorLogEntry = {
  * No email: that lives on the details payload, which is why the account detail view fetches
  * `GET /admin/users/{id}` separately.
  *
- * `createdAt` is optional because the backend's `Summary` DTO does not declare it even though the
- * running API returns it. Treating it as optional keeps the signup-trend charts honest about what
- * they can rely on: they read every account the API hands back and simply count nothing when the
- * field is absent.
+ * `createdAt` is what the registration charts are drawn from.
  */
 export type UserSummary = {
   id: string;
@@ -66,7 +63,7 @@ export type UserSummary = {
   profilePictureReference: string | null;
   status: AccountState;
   type: AccountType;
-  createdAt?: string;
+  createdAt: string;
 };
 
 /** Body of PATCH /api/admin/users/{id}/status. `reason` is logged, never stored. */

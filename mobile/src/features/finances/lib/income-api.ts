@@ -100,17 +100,17 @@ export async function deleteIncomeSource(session: Session, id: string): Promise<
   return authRequest<void>(`/income-sources/${id}`, session, { method: 'DELETE' });
 }
 
-/** GET /incomes - the window's payments, newest first. */
+/** GET /incomes - the window's payments, newest first; without dates, all of them. */
 export async function fetchIncomes(
   session: Session,
-  window: { from: string; to: string; page?: number; size?: number },
+  window: { from?: string; to?: string; page?: number; size?: number },
 ): Promise<Page<IncomeEntry>> {
   const params = new URLSearchParams({
-    from: window.from,
-    to: window.to,
     page: String(window.page ?? 0),
     size: String(window.size ?? 20),
   });
+  if (window.from) params.set('from', window.from);
+  if (window.to) params.set('to', window.to);
   return authRequest<Page<IncomeEntry>>(`/incomes?${params.toString()}`, session);
 }
 

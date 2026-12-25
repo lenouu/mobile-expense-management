@@ -143,10 +143,10 @@ export function AdminUsersScreen({
   const intake = useMemo(() => {
     const starts = rangeBuckets(range);
     const labels = rangeLabels(starts, range);
-    const registrations = countIntoBuckets(windowUsers, (user) => user.createdAt ?? '', range);
+    const registrations = countIntoBuckets(windowUsers, (user) => user.createdAt, range);
     const active = countIntoBuckets(
       windowUsers.filter((user) => user.status === 'ACTIVE'),
-      (user) => user.createdAt ?? '',
+      (user) => user.createdAt,
       range,
     );
     return {

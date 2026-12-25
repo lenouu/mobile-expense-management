@@ -7,6 +7,7 @@ import com.expensemanagement.backend.Exceptions.DuplicateResourceException;
 import com.expensemanagement.backend.Exceptions.InvalidCredentialsException;
 import com.expensemanagement.backend.Exceptions.OperationNotAllowedException;
 import com.expensemanagement.backend.Exceptions.ResourceNotFoundException;
+import com.expensemanagement.backend.IncomeManagement.Services.ServiceInterface.IncomeService;
 import com.expensemanagement.backend.IncomeManagement.Services.ServiceInterface.IncomeSourceService;
 import com.expensemanagement.backend.ExpenseManagement.Services.ServiceInterface.ExpenseService;
 import com.expensemanagement.backend.UserManagement.Dtos.DtoRequests.UserRequests;
@@ -47,16 +48,19 @@ public class UserServiceImpl implements UserService
     private final UserCategoryService userCategoryService;
     private final IncomeSourceService incomeSourceService;
     private final ExpenseService expenseService;
+    private final IncomeService incomeService;
 
     public UserServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder,
                            UserCategoryService userCategoryService,
-                           IncomeSourceService incomeSourceService, ExpenseService expenseService)
+                           IncomeSourceService incomeSourceService, ExpenseService expenseService,
+                           IncomeService incomeService)
     {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.userCategoryService = userCategoryService;
         this.incomeSourceService = incomeSourceService;
         this.expenseService = expenseService;
+        this.incomeService = incomeService;
     }
 
     // ------------------------------------------------------------------
@@ -120,7 +124,7 @@ public class UserServiceImpl implements UserService
 
         // The derived query takes two parameters (one for userName, one for email), so the
         // single identifier from the login form is passed twice.
-        User user = userRepository.findByUserNameOrEmail(identifier, identifier)
+        User user = userRepository.findByUserNameOrEmail(identifier)
                 .orElseThrow(() -> new InvalidCredentialsException("Invalid username/email or password"));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash()))
@@ -198,7 +202,7 @@ public class UserServiceImpl implements UserService
         // accounts so someone who deleted an account does not block the name forever.
         if (StringUtils.hasText(request.getUserName())
                 && !request.getUserName().equalsIgnoreCase(user.getUserName())
-                && userRepository.existsByUserNameAndStatusNot(request.getUserName(), UserAccountState.DELETED))
+                && userRepository.existsByUserNameIgnoreCase(request.getUserName()))
         {
             throw new DuplicateResourceException("Username '" + request.getUserName() + "' is already taken");
         }
@@ -210,11 +214,11 @@ public class UserServiceImpl implements UserService
             String next = request.getBaseCurrency().trim().toUpperCase(Locale.ROOT);
             if (!next.equals(user.getBaseCurrency()))
             {
-                if (expenseService.hasAny(id))
+                if (expenseService.hasAny(id) || incomeService.hasAny(id))
                 {
                     throw new OperationNotAllowedException("Amounts are already recorded in "
                             + user.getBaseCurrency() + ", and there is no rate to convert them. "
-                            + "Set the base currency before recording expenses.");
+                            + "Set the base currency before recording income or expenses.");
                 }
                 user.setBaseCurrency(next);
             }
