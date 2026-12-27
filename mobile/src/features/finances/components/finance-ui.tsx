@@ -245,6 +245,8 @@ export const financeStyles = StyleSheet.create({
   },
   page: {
     flexGrow: 1,
+    // Its parent is a row: without this, one long line of text makes the page wider than the phone.
+    flexShrink: 1,
     maxWidth: 800,
     gap: Spacing.three,
     paddingHorizontal: Spacing.four,

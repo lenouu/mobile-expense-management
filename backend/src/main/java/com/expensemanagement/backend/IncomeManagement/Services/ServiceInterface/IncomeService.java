@@ -28,6 +28,9 @@ public interface IncomeService
 
     void delete(UUID userId, UUID id);
 
+    /** Whether the account has recorded any income; its base currency is fixed from then on. */
+    boolean hasAny(UUID userId);
+
     /**
      * US13: total income for the given financial period. The sum is always calculated fresh from
      * the database, so it is always consistent after creates, edits and deletes.

@@ -81,7 +81,7 @@ public class PasswordResetServiceImpl implements PasswordResetService
 
         // Only an ACTIVE account can be reset: a suspended or deleted one cannot log in anyway,
         // and silently doing nothing keeps the response identical for every identifier.
-        userRepository.findByUserNameOrEmail(trimmed, trimmed)
+        userRepository.findByUserNameOrEmail(trimmed)
                 .filter(user -> user.getStatus() == UserAccountState.ACTIVE)
                 .ifPresent(this::issueToken);
 

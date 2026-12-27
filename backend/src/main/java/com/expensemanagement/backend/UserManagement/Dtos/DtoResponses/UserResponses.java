@@ -23,6 +23,9 @@ public class UserResponses {
         private final String profilePictureReference;
         private final UserAccountState status;
         private final UserType type;
+
+        /** When the account was registered; the admin registration charts are drawn from it. */
+        private final LocalDateTime createdAt;
     }
 
     @Getter

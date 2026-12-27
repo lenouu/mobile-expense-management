@@ -30,8 +30,16 @@ public interface UserRepository extends JpaRepository<User, UUID>
     /** Login by email. Unique column, so the result is at most one row. */
     Optional<User> findByEmail(String email);
 
-    /** Single round-trip for "username or email" login forms. */
-    Optional<User> findByUserNameOrEmail(String userName, String email);
+    /**
+     * The account behind what was typed in a "username or email" field, whatever its case.
+     *
+     * <p>The email is tried first: a username may be any text, including someone else's email
+     * address, and that must never stand between the owner of the address and their account.
+     */
+    default Optional<User> findByUserNameOrEmail(String identifier)
+    {
+        return findByEmailIgnoreCase(identifier).or(() -> findByUserNameIgnoreCase(identifier));
+    }
 
     /** Case-insensitive variants - emails and usernames are conceptually case-folded. */
     Optional<User> findByEmailIgnoreCase(String email);
@@ -75,8 +83,6 @@ public interface UserRepository extends JpaRepository<User, UUID>
     Optional<User> findByIdAndStatus(UUID id, UserAccountState status);
 
     boolean existsByEmailAndStatusNot(String email, UserAccountState status);
-
-    boolean existsByUserNameAndStatusNot(String userName, UserAccountState status);
 
     // ---------------------------------------------------------------------
     // Name search (admin / user directory screens)

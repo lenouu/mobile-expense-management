@@ -21,6 +21,7 @@ import { Brand, MaxContentWidth, Radius, Spacing, Status } from '@/constants/the
 import { updateMyProfile } from '@/features/auth/lib/account-api';
 import { ApiRequestError } from '@/features/auth/lib/api-client';
 import { fetchExpenses } from '@/features/finances/lib/finances-api';
+import { fetchIncomes } from '@/features/finances/lib/income-api';
 import { useTheme } from '@/hooks/use-theme';
 import {
   setThemePreference,
@@ -91,12 +92,15 @@ export function SettingsScreen({
     weeklySummary: false,
   });
 
-  // One row is enough: the question is "has anything been recorded", not "how much".
+  // One row of each is enough: the question is "has anything been recorded", not "how much".
   useEffect(() => {
     let cancelled = false;
-    fetchExpenses(session, { page: 0, size: 1 })
-      .then((page) => {
-        if (!cancelled) setRecorded(page.totalElements);
+    Promise.all([
+      fetchExpenses(session, { page: 0, size: 1 }),
+      fetchIncomes(session, { page: 0, size: 1 }),
+    ])
+      .then(([expenses, incomes]) => {
+        if (!cancelled) setRecorded(expenses.totalElements + incomes.totalElements);
       })
       .catch((e) => {
         if (e instanceof ApiRequestError && e.status === 401) {
@@ -184,7 +188,7 @@ export function SettingsScreen({
               accessibilityRole="button"
               accessibilityLabel={
                 locked
-                  ? `Base currency ${baseCurrency}, locked because expenses are recorded`
+                  ? `Base currency ${baseCurrency}, locked because amounts are recorded`
                   : `Base currency ${baseCurrency}. Change it.`
               }
               style={({ pressed }) => [styles.row, pressed && !locked && styles.pressed]}>
@@ -192,7 +196,7 @@ export function SettingsScreen({
                 <ThemedText type="subtitle">Base currency</ThemedText>
                 <ThemedText type="small" themeColor="textMuted">
                   {locked
-                    ? `Locked: ${recorded} ${recorded === 1 ? 'expense is' : 'expenses are'} already recorded in ${baseCurrency}.`
+                    ? `Locked: ${recorded} ${recorded === 1 ? 'amount is' : 'amounts are'} already recorded in ${baseCurrency}.`
                     : 'Every amount you record uses this currency.'}
                 </ThemedText>
               </View>

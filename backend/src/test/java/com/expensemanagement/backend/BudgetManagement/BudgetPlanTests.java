@@ -58,7 +58,7 @@ class BudgetPlanTests {
 				.header(HttpHeaders.AUTHORIZATION, token)
 				.contentType(MediaType.APPLICATION_JSON)
 				.content("{\"startDate\":\"" + LocalDate.now() + "\",\"endDate\":\""
-						+ LocalDate.now().plusDays(6) + "\",\"overallAmount\":30000}"))
+						+ LocalDate.now().plusDays(29) + "\",\"overallAmount\":30000}"))
 			.andExpect(status().isCreated())
 			.andExpect(jsonPath("$.allocations", hasSize(0)))
 			.andExpect(jsonPath("$.status").value("ACTIVE"))
@@ -119,7 +119,7 @@ class BudgetPlanTests {
 	@Test
 	void threeEditsAreAllowedAndTheFourthIsRefused() throws Exception {
 		String token = registerAndLogin();
-		String id = createTestBudget(token, "Editable", 0, 6);
+		String id = createTestBudget(token, "Editable", 0, 29);
 
 		for (int edit = 1; edit <= 3; edit++) {
 			mockMvc.perform(put("/api/budgets/" + id)
